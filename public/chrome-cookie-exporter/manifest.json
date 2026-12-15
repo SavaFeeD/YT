@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "YT — экспорт cookies YouTube",
+  "version": "1.0.0",
+  "description": "Сохраняет cookies YouTube в файл Netscape по нажатию кнопки для приложения YT.",
+  "permissions": ["cookies", "downloads"],
+  "host_permissions": ["https://*.youtube.com/*"],
+  "incognito": "split",
+  "action": {
+    "default_title": "YT — экспорт cookies",
+    "default_popup": "popup.html"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'none'"
+  }
+}

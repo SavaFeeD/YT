@@ -63,7 +63,7 @@ jobs:
           if (-not $compiler) { throw 'Inno Setup compiler was not found' }
           "INNO_SETUP_COMPILER=$compiler" >> $env:GITHUB_ENV
           $global:LASTEXITCODE = 0
-      - name: Build installer and portable ZIP
+      - name: Build installer, portable ZIP, and Chrome extension ZIP
         run: python scripts/build_release.py
       - name: Test packaged app
         run: |
@@ -84,6 +84,7 @@ jobs:
           path: |
             release/YT-Setup.exe
             release/YT-*-windows-x64.zip
+            release/YT-*-chrome-cookie-exporter.zip
             release/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
@@ -94,6 +95,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          $assets = Get-ChildItem release -File | Where-Object { $_.Name -eq 'YT-Setup.exe' -or $_.Name -like 'YT-*-windows-x64.zip' -or $_.Name -eq 'SHA256SUMS.txt' }
+          $assets = Get-ChildItem release -File | Where-Object { $_.Name -eq 'YT-Setup.exe' -or $_.Name -like 'YT-*-windows-x64.zip' -or $_.Name -like 'YT-*-chrome-cookie-exporter.zip' -or $_.Name -eq 'SHA256SUMS.txt' }
           gh release create $env:RELEASE_TAG --verify-tag --title "YT $env:RELEASE_TAG" --generate-notes @($assets.FullName)
           if ($LASTEXITCODE -ne 0) { throw 'GitHub release publication failed' }

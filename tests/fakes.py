@@ -2,12 +2,20 @@
 
 
 def download(
-    url, folder, quality, events, cancel, playlist_items=None, playlist=None, concurrency=3
+    url,
+    folder,
+    quality,
+    events,
+    cancel,
+    playlist_items=None,
+    playlist=None,
+    concurrency=3,
+    cookies_file=None,
 ):
     from yt.infrastructure.youtube.transfers import download_parallel
 
     return download_parallel(
-        url, folder, quality, events, cancel, playlist_items, playlist, concurrency
+        url, folder, quality, events, cancel, playlist_items, playlist, concurrency, cookies_file
     )
 
 

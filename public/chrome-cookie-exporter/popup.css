@@ -1,0 +1,9 @@
+body { width: 340px; margin: 0; padding: 22px; color: #eef5fc; background: #050c16; font: 14px/1.5 "Segoe UI", sans-serif; }
+h1 { margin: 0 0 14px; font-size: 21px; }
+h1 span { color: #ff2853; }
+p { margin: 12px 0; }
+button { width: 100%; padding: 13px; border: 0; border-radius: 8px; color: #001018; background: #00cbe5; font: inherit; font-weight: 600; cursor: pointer; }
+button:disabled { opacity: .5; cursor: wait; }
+button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+#status { overflow-wrap: anywhere; }
+.hint { color: #9bafc2; font-size: 12px; }

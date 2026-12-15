@@ -105,6 +105,17 @@ class DownloadsView(tk.Frame):
             )
             button.grid(row=0, column=column, sticky="ew", padx=(0, 3))
             self.concurrency_buttons[value] = button
+        auth = tk.Frame(left, bg=BG)
+        auth.pack(fill="x", pady=(0, 5))
+        self.cookies_button = Button(auth, "Cookies…", app.choose_cookies, height=34, font_size=10)
+        self.cookies_button.pack(side="left", fill="x", expand=True)
+        self.clear_cookies_button = Button(
+            auth, "Сбросить", app.clear_cookies, height=34, font_size=10
+        )
+        self.clear_cookies_button.pack(side="right", padx=(6, 0))
+        label(left, variable=app.cookies_label, color=MUTED, size=9, wraplength=270).pack(
+            fill="x", pady=(0, 12)
+        )
         self.start_button = Button(
             left, "Скачать плейлист", app.start, fill=RED, border=RED, height=62, font_size=15
         )

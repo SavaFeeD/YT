@@ -29,6 +29,7 @@ class DownloadRequest:
     concurrency: int = 3
     playlist: Playlist | None = None
     playlist_items: str | None = None
+    cookies_file: Path | None = None
 
     def __post_init__(self) -> None:
         if self.quality not in {"128", "192", "256", "320"}:

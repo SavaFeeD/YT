@@ -65,6 +65,9 @@ def package_release(version):
     installer = release / "YT-Setup.exe"
     if not installer.is_file():
         raise SystemExit("The installer was not created.")
+    extension = ROOT / "public" / "chrome-cookie-exporter"
+    if not (extension / "manifest.json").is_file():
+        raise SystemExit("Chrome cookie exporter not found: public/chrome-cookie-exporter")
     archive = Path(
         shutil.make_archive(
             str(release / f"YT-{version}-windows-x64"),
@@ -73,8 +76,16 @@ def package_release(version):
             base_dir="YT",
         )
     )
+    extension_archive = Path(
+        shutil.make_archive(
+            str(release / f"YT-{version}-chrome-cookie-exporter"),
+            "zip",
+            root_dir=extension.parent,
+            base_dir=extension.name,
+        )
+    )
     checksums = []
-    for artifact in (installer, archive):
+    for artifact in (installer, archive, extension_archive):
         with artifact.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
         checksums.append(f"{digest}  {artifact.name}\n")

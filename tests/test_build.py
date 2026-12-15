@@ -35,12 +35,24 @@ class ReleaseTests(unittest.TestCase):
             (root / "dist" / "YT" / "_internal").mkdir(parents=True)
             (root / "dist" / "YT" / "YT.exe").write_bytes(b"app fixture")
             (root / "dist" / "YT" / "_internal" / "data.txt").write_text("data", encoding="utf-8")
+            extension = root / "public" / "chrome-cookie-exporter"
+            extension.mkdir(parents=True)
+            (extension / "manifest.json").write_text('{"manifest_version": 3}', encoding="utf-8")
+            (extension / "README.md").write_text("Install instructions", encoding="utf-8")
             build.package_release("0.1.0")
             with zipfile.ZipFile(root / "release" / "YT-0.1.0-windows-x64.zip") as archive:
                 self.assertEqual(archive.read("YT/YT.exe"), b"app fixture")
                 self.assertEqual(archive.read("YT/_internal/data.txt"), b"data")
+            with zipfile.ZipFile(
+                root / "release" / "YT-0.1.0-chrome-cookie-exporter.zip"
+            ) as archive:
+                self.assertEqual(archive.testzip(), None)
+                self.assertIn("chrome-cookie-exporter/manifest.json", archive.namelist())
+                self.assertEqual(
+                    archive.read("chrome-cookie-exporter/README.md"), b"Install instructions"
+                )
             lines = (root / "release" / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines()
-            self.assertEqual(len(lines), 2)
+            self.assertEqual(len(lines), 3)
             for line in lines:
                 digest, name = line.split("  ")
                 self.assertEqual(

@@ -58,6 +58,8 @@ class ApplicationWindow(tk.Tk):
         self.cancel = services.downloads.cancel_event
         self.closing = False
         self.busy = False
+        self.cookies_file = None
+        self.cookies_label = tk.StringVar(value="Cookies не выбраны")
         self.active_transfers = {}
         self.playlist = None
         self.rows = {}
@@ -326,6 +328,19 @@ class ApplicationWindow(tk.Tk):
         if folder:
             self.folder.set(folder)
 
+    def choose_cookies(self):
+        selected = filedialog.askopenfilename(
+            title="Выберите cookies YouTube в формате Netscape",
+            filetypes=[("Cookies (.txt)", "*.txt"), ("Все файлы", "*.*")],
+        )
+        if selected:
+            self.cookies_file = Path(selected)
+            self.cookies_label.set("Cookies: " + self.cookies_file.name)
+
+    def clear_cookies(self):
+        self.cookies_file = None
+        self.cookies_label.set("Cookies не выбраны")
+
     def open_folder(self):
         folder = Path(self.folder.get()).expanduser()
         if folder.is_dir():
@@ -340,6 +355,8 @@ class ApplicationWindow(tk.Tk):
             self.download_view.link_entry,
             self.download_view.folder_entry,
             self.download_view.browse,
+            self.download_view.cookies_button,
+            self.download_view.clear_cookies_button,
             *self.download_view.quality_buttons.values(),
             *self.download_view.concurrency_buttons.values(),
         ):
@@ -380,6 +397,7 @@ class ApplicationWindow(tk.Tk):
                 quality=self.quality.get(),
                 playlist=cached,
                 concurrency=int(self.concurrency.get()),
+                cookies_file=self.cookies_file,
             )
         )
 

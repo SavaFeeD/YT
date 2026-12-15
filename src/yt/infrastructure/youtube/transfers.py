@@ -1,10 +1,13 @@
 """Bounded parallel track downloads with independent yt-dlp instances."""
 
 import queue
+import shutil
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from yt.application.cancellation import check_cancel
 from yt.domain.downloads import DownloadRequest
@@ -14,12 +17,21 @@ from yt.infrastructure.runtime import ffmpeg_path, resource_root
 from yt.infrastructure.youtube.archive import DownloadArchive
 from yt.infrastructure.youtube.metadata import fetch_playlist
 
+AUTH_HELP = (
+    "YouTube требует подтверждение входа. Откройте видео в браузере и пройдите проверку. "
+    "Затем выберите «Cookies…» в приложении и укажите экспорт cookies YouTube "
+    "в формате Netscape (.txt). Если cookies уже выбраны, экспортируйте их заново."
+)
 
-def download_parallel(url, folder, quality, events, cancel, playlist_items, playlist, concurrency):
+
+def download_parallel(
+    url, folder, quality, events, cancel, playlist_items, playlist, concurrency, cookies_file=None
+):
     import yt_dlp
 
     counts = {"completed": 0, "skipped": 0, "failed": 0, "finished": 0}
     counts_lock = threading.Lock()
+    auth_required = threading.Event()
 
     class Logger:
         def debug(self, message):
@@ -128,7 +140,16 @@ def download_parallel(url, folder, quality, events, cancel, playlist_items, play
                         }
                     )
                     # Each SDK instance gets a snapshot. Persist only completed MP3s through our adapter.
-                    with yt_dlp.YoutubeDL(options) as downloader:
+                    with ExitStack() as stack:
+                        if cookies_file is not None:
+                            # yt-dlp writes its jar on close. Isolate workers and preserve the export.
+                            temporary = stack.enter_context(
+                                TemporaryDirectory(prefix="yt-cookies-")
+                            )
+                            cookie_copy = Path(temporary) / "cookies.txt"
+                            shutil.copyfile(cookies_file, cookie_copy)
+                            options["cookiefile"] = str(cookie_copy)
+                        downloader = stack.enter_context(yt_dlp.YoutubeDL(options))
                         if downloader.in_download_archive(
                             {"id": entry["id"], "extractor_key": "Youtube"}
                         ):
@@ -155,10 +176,13 @@ def download_parallel(url, folder, quality, events, cancel, playlist_items, play
                 events.put(
                     AppEvent(EventKind.LOG, f"Не удалось скачать «{entry['title']}»: {error}")
                 )
+                if "sign in to confirm" in str(error).lower():
+                    auth_required.set()
+                    events.put(AppEvent(EventKind.LOG, AUTH_HELP))
                 return "failed"
 
         def worker():
-            while not cancel.is_set():
+            while not cancel.is_set() and not auth_required.is_set():
                 try:
                     entry = pending.get_nowait()
                 except queue.Empty:
@@ -190,6 +214,8 @@ def download_parallel(url, folder, quality, events, cancel, playlist_items, play
             result = "Остановлено. Можно продолжить повторным запуском."
         elif counts["failed"]:
             result = f"Завершено с ошибками. Новых MP3: {counts['completed']}, пропущено: {counts['skipped']}, ошибок: {counts['failed']}."
+            if auth_required.is_set():
+                result += " " + AUTH_HELP
         else:
             result = (
                 f"Готово! Новых MP3: {counts['completed']}. Ранее скачанных: {counts['skipped']}."
@@ -217,4 +243,5 @@ class YoutubeDownloadService:
             request.playlist_items,
             request.playlist,
             request.concurrency,
+            request.cookies_file,
         )

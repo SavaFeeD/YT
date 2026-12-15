@@ -11,7 +11,7 @@ from tests.fakes import download
 
 
 class ParallelTests(unittest.TestCase):
-    def run_download(self, entries, method, concurrency=2, cancel=None):
+    def run_download(self, entries, method, concurrency=2, cancel=None, cookies_file=None):
         events = queue.Queue()
         with tempfile.TemporaryDirectory() as directory:
             with patch.object(YoutubeDL, "extract_info", new=method):
@@ -23,6 +23,7 @@ class ParallelTests(unittest.TestCase):
                     cancel or threading.Event(),
                     playlist={"entries": entries},
                     concurrency=concurrency,
+                    cookies_file=cookies_file,
                 )
             archive = Path(directory) / ".yt-archive.txt"
             lines = archive.read_text(encoding="utf-8").splitlines() if archive.exists() else []
@@ -33,6 +34,43 @@ class ParallelTests(unittest.TestCase):
             {"key": str(index), "id": video, "title": video, "available": True}
             for index, video in enumerate(ids)
         ]
+
+    def test_authentication_failure_stops_queue_and_explains_next_step(self):
+        started = []
+
+        def extract(downloader, url, download=True):
+            started.append(url)
+            raise RuntimeError("Sign in to confirm you’re not a bot")
+
+        messages, archive = self.run_download(self.entries(["a", "b", "c"]), extract, concurrency=1)
+        self.assertEqual(len(started), 1)
+        self.assertEqual(archive, [])
+        self.assertIn("Cookies", messages[-1][1])
+        self.assertIn("Netscape", messages[-1][1])
+
+    def test_cookie_exports_are_isolated_and_original_is_unchanged(self):
+        copies = []
+        barrier = threading.Barrier(2)
+        contents = "# Netscape HTTP Cookie File\n"
+
+        def extract(downloader, url, download=True):
+            copy = Path(downloader.params["cookiefile"])
+            copies.append(copy)
+            self.assertEqual(copy.read_text(encoding="utf-8"), contents)
+            barrier.wait(timeout=10)
+            return {"id": url.split("=")[-1], "extractor_key": "Youtube"}
+
+        with tempfile.TemporaryDirectory() as directory:
+            original = Path(directory) / "cookies.txt"
+            original.write_text(contents, encoding="utf-8")
+            messages, archive = self.run_download(
+                self.entries(["a", "b"]), extract, cookies_file=original
+            )
+            self.assertEqual(original.read_text(encoding="utf-8"), contents)
+        self.assertEqual(len(set(copies)), 2)
+        self.assertTrue(all(not copy.exists() for copy in copies))
+        self.assertEqual(len(archive), 2)
+        self.assertTrue(messages[-1][1].startswith("Готово!"))
 
     def test_downloads_overlap_with_limit_and_ordered_completion_counts(self):
         barrier = threading.Barrier(2)
