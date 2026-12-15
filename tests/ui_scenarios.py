@@ -108,10 +108,17 @@ class InterfaceTests(unittest.TestCase):
 
         self.app.player_bar.change_volume(27)
         self.app.player_bar.toggle_shuffle()
+        self.app.player_bar.toggle_repeat()
         self.app.save_settings()
         saved = json.loads((Path(self.temp.name) / "settings.json").read_text(encoding="utf-8"))
         self.assertAlmostEqual(saved["volume"], 0.27)
         self.assertTrue(saved["shuffle"])
+        self.assertEqual(saved["repeat"], "one")
+        self.assertEqual(self.app.player_bar.repeat.label, "↻ 1")
+        self.app.player_bar.toggle_repeat()
+        self.assertEqual(self.app.player_bar.repeat.label, "↻ 2")
+        self.app.player_bar.toggle_repeat()
+        self.assertEqual(self.app.player_bar.repeat.label, "↻")
         for width, height in ((1280, 720), (1920, 1080)):
             self.app.geometry(f"{width}x{height}")
             self.app.deiconify()
@@ -121,3 +128,6 @@ class InterfaceTests(unittest.TestCase):
             self.assertLessEqual(bar.winfo_y() + bar.winfo_height(), self.app.winfo_height())
             self.assertLessEqual(bar.mute.winfo_rootx(), self.app.winfo_rootx() + width)
             self.assertLessEqual(bar.winfo_reqwidth(), width)
+            self.assertLessEqual(
+                bar.repeat.winfo_rootx() + bar.repeat.winfo_width(), bar.mute.winfo_rootx()
+            )

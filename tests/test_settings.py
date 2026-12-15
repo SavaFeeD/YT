@@ -5,6 +5,7 @@ from dataclasses import replace
 
 import pytest
 
+from yt.domain.music import RepeatMode
 from yt.domain.settings import AppSettings
 from yt.infrastructure.settings import JsonSettingsRepository
 
@@ -49,6 +50,18 @@ def test_invalid_settings_use_safe_defaults(data):
     assert settings.concurrency == 3
     assert settings.quality == "192"
     assert "\x00" not in settings.folder
+
+
+@pytest.mark.parametrize("mode", list(RepeatMode))
+def test_repeat_setting_round_trips(tmp_path, mode):
+    store = JsonSettingsRepository(tmp_path / "settings.json")
+    store.save(AppSettings(repeat=mode))
+    assert store.load().repeat == mode
+
+
+@pytest.mark.parametrize("value", [None, [], {}, 2, "invalid"])
+def test_invalid_repeat_setting_is_disabled(value):
+    assert AppSettings.from_mapping({"repeat": value}).repeat == RepeatMode.OFF
 
 
 def test_corrupt_json_is_not_overwritten_while_loading(tmp_path):

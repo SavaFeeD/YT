@@ -4,6 +4,8 @@ import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from yt.domain.music import RepeatMode
+
 
 @dataclass(frozen=True)
 class AppSettings:
@@ -12,6 +14,7 @@ class AppSettings:
     concurrency: int = 3
     volume: float = 0.5
     shuffle: bool = False
+    repeat: RepeatMode = RepeatMode.OFF
     url: str = ""
     library_folder: str = ""
     library_follow: bool = True
@@ -24,6 +27,10 @@ class AppSettings:
             return cls()
         defaults = cls()
         values = {}
+        try:
+            values["repeat"] = RepeatMode(data.get("repeat", RepeatMode.OFF))
+        except (ValueError, TypeError):
+            values["repeat"] = RepeatMode.OFF
         for name in ("folder", "url", "library_folder"):
             value = data.get(name)
             values[name] = (

@@ -33,7 +33,10 @@ def create_services(
         events=events,
         settings=settings,
         player=Player(
-            audio or AudioBackend(), volume=preferences.volume, shuffle=preferences.shuffle
+            audio or AudioBackend(),
+            volume=preferences.volume,
+            shuffle=preferences.shuffle,
+            repeat=preferences.repeat,
         ),
         tasks=tasks,
         downloads=DownloadController(YoutubeDownloadService(), tasks, events),

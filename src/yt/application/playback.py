@@ -4,11 +4,17 @@ from collections.abc import Iterable
 
 from yt.application.ports import AudioOutput
 from yt.domain.errors import AudioDeviceError
-from yt.domain.music import PlaybackQueue, PlaybackState, Track
+from yt.domain.music import PlaybackQueue, PlaybackState, RepeatMode, Track
 
 
 class Player:
-    def __init__(self, backend: AudioOutput, volume: float = 0.5, shuffle: bool = False) -> None:
+    def __init__(
+        self,
+        backend: AudioOutput,
+        volume: float = 0.5,
+        shuffle: bool = False,
+        repeat: RepeatMode = RepeatMode.OFF,
+    ) -> None:
         self.backend = backend
         self.queue = PlaybackQueue(shuffle=shuffle)
         self.tracks: dict[str, Track] = {}
@@ -18,6 +24,7 @@ class Player:
         self.errors: list[str] = []
         self.revision = 0
         self.audio_unavailable = False
+        self.repeat = RepeatMode(repeat)
 
     def set_library(self, tracks: Iterable[Track], reset: bool = False) -> None:
         self.tracks = {track.key: track for track in tracks}
@@ -52,7 +59,14 @@ class Player:
 
     def next(self) -> None:
         failed = False
-        while (key := self.queue.next()) is not None:
+        # Bound attempts even when repeat-all encounters only unreadable files.
+        for _ in range(len(self.tracks)):
+            key = self.queue.next()
+            if key is None and self.repeat == RepeatMode.ALL:
+                self.queue.repeat_pass()
+                key = self.queue.next()
+            if key is None:
+                break
             if self._play(key):
                 return
             failed = True
@@ -99,6 +113,11 @@ class Player:
         self.queue.set_shuffle(enabled)
         self.revision += 1
 
+    def cycle_repeat(self) -> None:
+        modes = list(RepeatMode)
+        self.repeat = modes[(modes.index(self.repeat) + 1) % len(modes)]
+        self.revision += 1
+
     def restart(self) -> None:
         self.queue.new_pass()
         self.next()
@@ -126,7 +145,10 @@ class Player:
     def poll(self) -> None:
         try:
             if self.state == "playing" and not self.backend.busy():
-                self.next()
+                if self.repeat == RepeatMode.ONE and self.current:
+                    self._play(self.current.key)
+                else:
+                    self.next()
         except Exception as error:
             self.state = PlaybackState.ERROR
             self.errors.append(f"Ошибка звукового устройства: {error}")

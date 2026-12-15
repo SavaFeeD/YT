@@ -133,6 +133,7 @@ class ApplicationWindow(tk.Tk):
                 "concurrency": int(self.concurrency.get()),
                 "volume": self.player.volume,
                 "shuffle": self.player.shuffle,
+                "repeat": self.player.repeat,
                 "library_folder": self.library.folder.get(),
                 "library_follow": self.library_follow,
             }

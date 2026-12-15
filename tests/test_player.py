@@ -12,7 +12,7 @@ from mutagen.id3 import TIT2, TPE1
 from tests.fakes import FakeBackend
 from yt.application.playback import Player
 from yt.domain.errors import AudioDeviceError
-from yt.domain.music import PlaybackQueue, Track
+from yt.domain.music import PlaybackQueue, RepeatMode, Track
 from yt.infrastructure.audio import AudioBackend
 from yt.infrastructure.library import scan_library
 from yt.infrastructure.runtime import ffmpeg_path
@@ -53,6 +53,93 @@ class QueueTests(unittest.TestCase):
 
 
 class PlayerTests(unittest.TestCase):
+    def test_repeat_one_replays_current_track_without_consuming_queue(self):
+        backend = FakeBackend()
+        player = Player(backend, repeat=RepeatMode.ONE)
+        tracks = [Track(Path(f"{i}.mp3"), str(i)) for i in range(3)]
+        player.set_library(tracks)
+        player.toggle()
+        for _ in range(4):
+            backend.playing = False
+            player.poll()
+        self.assertEqual(backend.plays, [tracks[0].path] * 5)
+        self.assertEqual(player.queue.history, [tracks[0].key])
+        player.next()  # Explicit navigation still advances in repeat-one mode.
+        self.assertEqual(player.current, tracks[1])
+        player.cycle_repeat()
+        player.cycle_repeat()
+        self.assertEqual(player.repeat, RepeatMode.OFF)
+        backend.playing = False
+        player.poll()
+        self.assertEqual(player.current, tracks[2])
+
+    def test_repeat_all_preserves_three_passes_with_and_without_shuffle(self):
+        for shuffle in (False, True):
+            with self.subTest(shuffle=shuffle):
+                backend = FakeBackend()
+                player = Player(backend, shuffle=shuffle, repeat=RepeatMode.ALL)
+                player.queue.rng = random.Random(12)
+                tracks = [Track(Path(f"{i}.mp3"), str(i)) for i in range(8)]
+                player.set_library(tracks)
+                player.toggle()
+                for _ in range(23):
+                    backend.playing = False
+                    player.poll()
+                order = backend.plays
+                self.assertEqual(len(set(order[:8])), 8)
+                self.assertEqual(order[:8], order[8:16])
+                self.assertEqual(order[:8], order[16:24])
+                self.assertEqual(player.state, "playing")
+                player.cycle_repeat()  # Turn repeat off at the end of a pass.
+                backend.playing = False
+                player.poll()
+                self.assertEqual(player.state, "ended")
+                self.assertEqual(len(backend.plays), 24)
+
+    def test_repeat_all_single_track_and_empty_library(self):
+        backend = FakeBackend()
+        player = Player(backend, repeat=RepeatMode.ALL)
+        player.toggle()
+        self.assertEqual(player.state, "idle")
+        player.set_library([Track(Path("a.mp3"), "A")])
+        player.toggle()
+        for _ in range(3):
+            backend.playing = False
+            player.poll()
+        self.assertEqual(len(backend.plays), 4)
+
+    def test_repeat_modes_stop_on_audio_errors_instead_of_looping(self):
+        for repeat in (RepeatMode.ONE, RepeatMode.ALL):
+            with self.subTest(repeat=repeat):
+                backend = FakeBackend()
+                player = Player(backend, repeat=repeat)
+                player.set_library([Track(Path("a.mp3"), "A"), Track(Path("b.mp3"), "B")])
+                player.toggle()
+                backend.play = lambda *args: (_ for _ in ()).throw(ValueError("bad file"))
+                backend.playing = False
+                player.poll()
+                self.assertEqual(player.state, "error")
+                count = len(player.errors)
+                player.poll()
+                self.assertEqual(len(player.errors), count)
+                self.assertLessEqual(count, 2)
+
+    def test_repeat_cycle_respects_removed_tracks_after_library_refresh(self):
+        backend = FakeBackend()
+        player = Player(backend, shuffle=True, repeat=RepeatMode.ALL)
+        tracks = [Track(Path(f"{i}.mp3"), str(i)) for i in range(4)]
+        player.set_library(tracks)
+        for _ in range(5):
+            player.next()
+        removed = player.tracks[player.queue.pending[0]]
+        player.set_library([track for track in tracks if track != removed])
+        before = len(backend.plays)
+        for _ in range(6):
+            player.next()
+        order = backend.plays[before:]
+        self.assertNotIn(removed.path, order)
+        self.assertEqual(order[:3], order[3:])
+
     def test_pause_does_not_advance_queue_and_auto_end_does(self):
         backend = FakeBackend()
         player = Player(backend=backend, volume=0.25)

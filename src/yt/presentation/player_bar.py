@@ -3,6 +3,7 @@
 import tkinter as tk
 from tkinter import ttk
 
+from yt.domain.music import RepeatMode
 from yt.presentation.theme import BG, CYAN, LINE, MUTED, PANEL, RED, TEXT
 from yt.presentation.widgets import Button, Cover, duration_text, label
 
@@ -53,6 +54,9 @@ class PlayerBar(tk.Frame):
         self.shuffle = Button(controls, "Перемешать", self.toggle_shuffle, height=34, font_size=9)
         self.shuffle.configure(width=114)
         self.shuffle.pack(side="left", padx=(12, 0))
+        self.repeat = Button(controls, "↻", self.toggle_repeat, height=34, font_size=13)
+        self.repeat.configure(width=48)
+        self.repeat.pack(side="left", padx=(6, 0))
         timeline = tk.Frame(transport, bg=PANEL)
         timeline.pack(fill="x", pady=(6, 0))
         self.elapsed = label(timeline, "0:00", color=MUTED, size=9, width=6)
@@ -111,6 +115,11 @@ class PlayerBar(tk.Frame):
         self.app.request_save()
         self.tick()
 
+    def toggle_repeat(self):
+        self.app.player.cycle_repeat()
+        self.app.request_save()
+        self.tick()
+
     def tick(self):
         player = self.app.player
         if self.revision != player.revision:
@@ -124,7 +133,13 @@ class PlayerBar(tk.Frame):
                 "error": "Ошибка звука · проверьте файл и аудиоустройство",
             }
             self.subtitle.configure(
-                text=statuses[player.state], fg=RED if player.state == "error" else MUTED
+                text=statuses[player.state]
+                + {
+                    RepeatMode.OFF: "",
+                    RepeatMode.ONE: " · Повтор трека",
+                    RepeatMode.ALL: " · Повтор очереди",
+                }[player.repeat],
+                fg=RED if player.state == "error" else MUTED,
             )
             self.play.label = "Ⅱ" if player.state == "playing" else "▶"
             self.play.configure(state="normal" if player.tracks else "disabled")
@@ -135,6 +150,13 @@ class PlayerBar(tk.Frame):
             self.shuffle.fill, self.shuffle.color = (CYAN, BG) if enabled else (BG, TEXT)
             self.shuffle.border = CYAN if enabled else LINE
             self.shuffle.draw()
+            repeating = player.repeat != RepeatMode.OFF
+            self.repeat.label = {RepeatMode.OFF: "↻", RepeatMode.ONE: "↻ 1", RepeatMode.ALL: "↻ 2"}[
+                player.repeat
+            ]
+            self.repeat.fill, self.repeat.color = (CYAN, BG) if repeating else (BG, MUTED)
+            self.repeat.border = CYAN if repeating else LINE
+            self.repeat.draw()
             self.seek.configure(
                 to=max(1, player.current.duration if player.current else 0),
                 state="normal" if player.state in ("playing", "paused") else "disabled",
