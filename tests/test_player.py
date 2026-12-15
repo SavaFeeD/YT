@@ -252,6 +252,29 @@ class AudioIntegrationTests(unittest.TestCase):
         self.assertEqual(tracks[0].artist, "Исполнитель")
         self.assertGreater(tracks[0].duration, 0.9)
 
+    def test_library_sorts_by_group_then_original_download_date(self):
+        import shutil
+
+        from yt.infrastructure.youtube.tags import assign_playlist_group
+
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            for video_id, group, timestamp in [
+                ("abcdefghijk", "B", 1700000000),
+                ("lmnopqrstuv", "A", 1700000000),
+                ("12345678901", "A", 1800000000),
+            ]:
+                path = folder / f"Song [{video_id}].mp3"
+                shutil.copyfile(self.path, path)
+                os.utime(path, (timestamp, timestamp))
+                assign_playlist_group(folder, video_id, group)
+            tracks, unreadable = scan_library(folder)
+            self.assertEqual(unreadable, 0)
+            self.assertEqual([track.group for track in tracks], ["A", "A", "B"])
+            self.assertEqual(
+                [track.downloaded_at for track in tracks], [1800000000, 1700000000, 1700000000]
+            )
+
     def test_mp3_decoder_pause_resume_seek_and_volume_without_physical_device(self):
         with patch.dict(os.environ, {"SDL_AUDIODRIVER": "dummy"}):
             backend = AudioBackend()

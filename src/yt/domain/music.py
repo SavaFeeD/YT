@@ -14,6 +14,11 @@ class Track:
     title: str
     artist: str = ""
     duration: float = 0
+    downloaded_at: float = 0
+
+    @property
+    def group(self) -> str:
+        return self.artist
 
     @property
     def key(self) -> str:

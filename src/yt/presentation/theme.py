@@ -63,6 +63,19 @@ def configure_theme(root):
         font=(FONT, 11),
     )
     style.layout("Library.Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
+    # Use the same inset for cells and headings; the default heading border
+    # adds an extra offset even when its visible border width is zero.
+    style.configure("Library.Treeview.Cell", padding=(8, 0))
+    style.layout(
+        "Library.Treeview.Heading",
+        [
+            ("Treeheading.cell", {"sticky": "nswe"}),
+            (
+                "Treeheading.padding",
+                {"sticky": "nswe", "children": [("Treeheading.text", {"sticky": "nswe"})]},
+            ),
+        ],
+    )
     style.map(
         "Library.Treeview", background=[("selected", "#133346")], foreground=[("selected", TEXT)]
     )
@@ -71,7 +84,7 @@ def configure_theme(root):
         background=PANEL,
         foreground=MUTED,
         borderwidth=0,
-        padding=(12, 10),
+        padding=(8, 10),
         font=(FONT, 9, "bold"),
     )
     style.map("Library.Treeview.Heading", background=[("active", PANEL)])

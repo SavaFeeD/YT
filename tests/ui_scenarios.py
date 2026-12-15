@@ -103,6 +103,39 @@ class InterfaceTests(unittest.TestCase):
         self.app.show_page("library")
         self.assertEqual(self.app.player.current, tracks[0])
 
+    def test_group_filter_only_changes_queue_on_explicit_play(self):
+        from tests.fakes import FakeBackend
+
+        self.app.player.backend = FakeBackend()
+        library = self.app.library
+        tracks = [
+            Track(Path(self.temp.name) / f"{i}.mp3", str(i), group)
+            for i, group in enumerate(["A", "A", "B", ""])
+        ]
+        library.token = 1
+        library.apply((1, self.temp.name, tracks, 0, None))
+        self.assertEqual(set(library.group_buttons), {None, "A", "B", ""})
+        self.assertEqual(library.tree.heading("artist", "text"), "ГРУППА")
+        library.toggle_group("A")
+        self.assertEqual(set(library.tree.get_children()), {track.key for track in tracks[:2]})
+        library.tree.selection_set(tracks[0].key)
+        library.play_selected()
+        self.assertEqual(set(self.app.player.tracks), {track.key for track in tracks[:2]})
+        library.toggle_group("B")
+        library.toggle_group("B")  # Toggle off; the existing A queue stays intact.
+        self.assertEqual(len(library.tree.get_children()), 4)
+        library.apply((1, self.temp.name, tracks, 0, None))
+        self.assertEqual(set(self.app.player.tracks), {track.key for track in tracks[:2]})
+        self.app.player.next()
+        self.assertEqual(self.app.player.current.key, tracks[1].key)
+        library.toggle_group("B")
+        library.play_first()
+        self.assertEqual(self.app.player.current.key, tracks[2].key)
+        self.assertEqual(set(self.app.player.tracks), {tracks[2].key})
+        library.toggle_group("B")
+        library.play_first()
+        self.assertEqual(len(self.app.player.tracks), 4)
+
     def test_volume_shuffle_settings_persist_and_small_player_is_not_clipped(self):
         import json
 

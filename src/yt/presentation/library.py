@@ -1,6 +1,7 @@
 """LibraryView desktop view."""
 
 import tkinter as tk
+from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog, ttk
 
@@ -17,6 +18,9 @@ class LibraryView(tk.Frame):
         self.token = 0
         self.applied_folder = None
         self.tracks = []
+        self.selected_group = None
+        self.playback_keys = None
+        self.group_buttons = {}
         self.refresh_after = None
         self.revision = -1
         header = tk.Frame(self, bg=BG)
@@ -61,20 +65,44 @@ class LibraryView(tk.Frame):
         self.placeholder.bind("<Button-1>", lambda event: self.search_entry.focus_set())
         self.search_entry.bind("<FocusIn>", lambda event: self.update_placeholder(), add="+")
         self.search_entry.bind("<FocusOut>", lambda event: self.update_placeholder(), add="+")
-        table = tk.Frame(self, bg=BG)
-        table.pack(fill="both", expand=True, padx=32, pady=(0, 12))
+        body = tk.Frame(self, bg=BG)
+        body.pack(fill="both", expand=True, padx=32, pady=(0, 12))
+        sidebar = tk.Frame(body, bg=BG, width=190)
+        sidebar.pack(side="right", fill="y", padx=(16, 0))
+        sidebar.pack_propagate(False)
+        label(sidebar, "ГРУППЫ", color=CYAN, size=10, bold=True).pack(anchor="w", pady=(0, 10))
+        self.groups_canvas = tk.Canvas(sidebar, bg=BG, highlightthickness=0)
+        groups_scroll = ttk.Scrollbar(sidebar, orient="vertical", command=self.groups_canvas.yview)
+        groups_scroll.pack(side="right", fill="y")
+        self.groups_canvas.pack(side="left", fill="both", expand=True)
+        self.groups_canvas.configure(yscrollcommand=groups_scroll.set)
+        self.groups_panel = tk.Frame(self.groups_canvas, bg=BG)
+        groups_window = self.groups_canvas.create_window(
+            (0, 0), window=self.groups_panel, anchor="nw"
+        )
+        self.groups_panel.bind(
+            "<Configure>",
+            lambda event: self.groups_canvas.configure(scrollregion=self.groups_canvas.bbox("all")),
+        )
+        self.groups_canvas.bind(
+            "<Configure>",
+            lambda event: self.groups_canvas.itemconfigure(groups_window, width=event.width),
+        )
+        table = tk.Frame(body, bg=BG)
+        table.pack(side="left", fill="both", expand=True)
         self.tree = ttk.Treeview(
             table,
-            columns=("number", "title", "artist", "duration"),
+            columns=("number", "title", "artist", "downloaded", "duration"),
             show="headings",
             selectmode="browse",
             style="Library.Treeview",
         )
         for name, title, width, stretch in [
-            ("number", "#", 55, False),
-            ("title", "НАЗВАНИЕ", 420, True),
-            ("artist", "ИСПОЛНИТЕЛЬ", 240, True),
-            ("duration", "ВРЕМЯ", 95, False),
+            ("number", "#", 45, False),
+            ("title", "НАЗВАНИЕ", 260, True),
+            ("artist", "ГРУППА", 170, True),
+            ("downloaded", "ДАТА СКАЧИВАНИЯ", 145, False),
+            ("duration", "ВРЕМЯ", 65, False),
         ]:
             self.tree.heading(name, text=title, anchor="w")
             self.tree.column(
@@ -101,7 +129,7 @@ class LibraryView(tk.Frame):
         self.empty.place(relx=0.5, rely=0.45, anchor="center")
         self.hint = label(
             self,
-            "Двойной щелчок — слушать  ·  Поиск не меняет очередь воспроизведения",
+            "Двойной щелчок — слушать группу  ·  Поиск и фильтр не меняют текущую очередь",
             color="#658095",
             size=10,
             anchor="w",
@@ -158,15 +186,93 @@ class LibraryView(tk.Frame):
             self.info.configure(text="Не удалось прочитать папку", fg=RED)
             self.app.add_log(error)
             return
-        self.app.player.set_library(tracks, reset=self.applied_folder != folder)
+        changed_folder = self.applied_folder != folder
+        if changed_folder:
+            self.playback_keys = None
+            self.selected_group = None
+        queue_tracks = (
+            tracks
+            if self.playback_keys is None
+            else [track for track in tracks if track.key in self.playback_keys]
+        )
+        self.app.player.set_library(queue_tracks, reset=changed_folder)
         self.applied_folder = folder
         self.tracks = tracks
+        self.rebuild_groups()
         duration = sum(track.duration for track in tracks)
         text = f"{len(tracks)} треков  ·  {int(duration // 3600)} ч {int(duration % 3600 // 60):02} мин  ·  На этом компьютере"
         if unreadable:
             text += f"  ·  Не прочитано: {unreadable}"
         self.info.configure(text=text, fg=MUTED)
         self.render()
+
+    def rebuild_groups(self):
+        groups = sorted({track.group for track in self.tracks}, key=str.casefold)
+        if self.selected_group not in groups:
+            self.selected_group = None
+        for child in self.groups_panel.winfo_children():
+            child.destroy()
+        self.group_buttons.clear()
+        for group in [None, *groups]:
+            text = "Все треки" if group is None else group or "Без группы"
+            button = tk.Button(
+                self.groups_panel,
+                text=text,
+                command=lambda value=group: self.toggle_group(value),
+                wraplength=150,
+                anchor="w",
+                justify="left",
+                relief="flat",
+                bd=0,
+                padx=10,
+                pady=11,
+                cursor="hand2",
+                font=("Segoe UI", 10),
+                activebackground=CYAN,
+                activeforeground=BG,
+            )
+            button.pack(fill="x", pady=(0, 5))
+            button.bind(
+                "<MouseWheel>",
+                lambda event: self.groups_canvas.yview_scroll(-int(event.delta / 120), "units"),
+            )
+            self.group_buttons[group] = button
+        self.update_group_buttons()
+
+    def update_group_buttons(self):
+        for group, button in self.group_buttons.items():
+            active = group == self.selected_group
+            button.configure(bg=CYAN if active else BG, fg=BG if active else MUTED)
+
+    def toggle_group(self, group):
+        self.selected_group = None if self.selected_group == group else group
+        self.update_group_buttons()
+        self.render()
+
+    def group_tracks(self):
+        return [
+            track
+            for track in self.tracks
+            if self.selected_group is None or track.group == self.selected_group
+        ]
+
+    def prepare_queue(self):
+        tracks = self.group_tracks()
+        self.playback_keys = (
+            {track.key for track in tracks} if self.selected_group is not None else None
+        )
+        self.app.player.set_library(tracks, reset=True)
+
+    @staticmethod
+    def download_date(track):
+        try:
+            return (
+                datetime.fromtimestamp(track.downloaded_at).strftime("%d.%m.%Y %H:%M")
+                if track.downloaded_at
+                else "—"
+            )
+        except (ValueError, OverflowError, OSError):
+            return "—"
 
     def render(self):
         self.update_placeholder()
@@ -177,6 +283,8 @@ class LibraryView(tk.Frame):
         current = self.app.player.current.key if self.app.player.current else None
         count = 0
         for index, track in enumerate(self.tracks, 1):
+            if self.selected_group is not None and track.group != self.selected_group:
+                continue
             if query not in f"{track.title} {track.artist} {track.path.name}".casefold():
                 continue
             active = track.key == current
@@ -188,6 +296,7 @@ class LibraryView(tk.Frame):
                     "▶" if active else index,
                     track.title,
                     track.artist or "—",
+                    self.download_date(track),
                     duration_text(track.duration),
                 ),
                 tags=("current",) if active else (),
@@ -205,7 +314,7 @@ class LibraryView(tk.Frame):
             )
             self.empty.configure(text=text)
             self.empty.place(relx=0.5, rely=0.45, anchor="center")
-        self.play_button.configure(state="normal" if self.tracks else "disabled")
+        self.play_button.configure(state="normal" if self.group_tracks() else "disabled")
         if view:
             self.tree.yview_moveto(view[0])
 
@@ -217,12 +326,14 @@ class LibraryView(tk.Frame):
             self.tree.selection_set(row)
         selected = self.tree.selection()
         if selected:
+            self.prepare_queue()
             self.app.player.play(selected[0])
         return "break"
 
     def play_first(self):
-        if not self.tracks:
+        if not self.group_tracks():
             return
+        self.prepare_queue()
         self.app.player.restart()
 
     def tick(self):

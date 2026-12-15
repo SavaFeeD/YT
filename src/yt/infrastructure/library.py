@@ -1,5 +1,6 @@
 """Filesystem and ID3 adapter for the local music library."""
 
+import math
 import os
 import re
 from pathlib import Path
@@ -37,13 +38,34 @@ def scan_library(folder, excluded_ids=(), cancel=None):
             title = str(audio.tags.get("TIT2", "")) if audio.tags else ""
             artist = str(audio.tags.get("TPE1", "")) if audio.tags else ""
             fallback = re.sub(r"\s*\[[A-Za-z0-9_-]{11}\]$", "", path.stem)
+            downloaded_at = path.stat().st_mtime
+            if audio.tags:
+                try:
+                    stored_date = float(str(audio.tags.get("TXXX:YTDownloadedAt", "")))
+                    if math.isfinite(stored_date) and stored_date > 0:
+                        downloaded_at = stored_date
+                except (ValueError, TypeError):
+                    pass
             tracks.append(
-                Track(path.resolve(), title or fallback, artist, float(audio.info.length))
+                Track(
+                    path.resolve(),
+                    title or fallback,
+                    artist,
+                    float(audio.info.length),
+                    downloaded_at,
+                )
             )
         except Exception:
             # Mutagen has several format-specific exception classes. A bad file must not hide the library.
             unreadable += 1
-    tracks.sort(key=lambda track: (track.title.casefold(), track.artist.casefold(), track.key))
+    tracks.sort(
+        key=lambda track: (
+            track.group.casefold(),
+            -track.downloaded_at,
+            track.title.casefold(),
+            track.key,
+        )
+    )
     return tracks, unreadable
 
 

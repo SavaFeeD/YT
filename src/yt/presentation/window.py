@@ -450,7 +450,7 @@ class ApplicationWindow(tk.Tk):
                     (cover if key == "__playlist__" else cover.cover).set_image(data)
         elif kind == "track":
             if (
-                value["state"] == "done"
+                value["state"] in ("done", "skipped")
                 and Path(self.library.folder.get()).resolve() == Path(self.folder.get()).resolve()
             ):
                 self.library.schedule_refresh()

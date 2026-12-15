@@ -21,7 +21,7 @@ class ParallelTests(unittest.TestCase):
                     "192",
                     events,
                     cancel or threading.Event(),
-                    playlist={"entries": entries},
+                    playlist={"entries": entries, "title": "Test playlist"},
                     concurrency=concurrency,
                     cookies_file=cookies_file,
                 )
@@ -34,6 +34,21 @@ class ParallelTests(unittest.TestCase):
             {"key": str(index), "id": video, "title": video, "available": True}
             for index, video in enumerate(ids)
         ]
+
+    def test_group_is_assigned_for_downloaded_and_archive_skipped_tracks(self):
+        started = []
+
+        def extract(downloader, url, download=True):
+            started.append(url)
+            return {"id": "a", "extractor_key": "Youtube"}
+
+        with patch("yt.infrastructure.youtube.transfers.assign_playlist_group") as assign:
+            messages, archive = self.run_download(self.entries(["a", "a"]), extract, concurrency=1)
+        self.assertEqual(len(started), 1)
+        self.assertEqual(assign.call_count, 2)
+        for call in assign.call_args_list:
+            self.assertEqual(call.args[1:], ("a", "Test playlist"))
+        self.assertEqual(archive, ["youtube a"])
 
     def test_authentication_failure_stops_queue_and_explains_next_step(self):
         started = []

@@ -16,6 +16,7 @@ from yt.domain.events import AppEvent, EventKind
 from yt.infrastructure.runtime import ffmpeg_path, resource_root
 from yt.infrastructure.youtube.archive import DownloadArchive
 from yt.infrastructure.youtube.metadata import fetch_playlist
+from yt.infrastructure.youtube.tags import assign_playlist_group
 
 AUTH_HELP = (
     "YouTube требует подтверждение входа. Откройте видео в браузере и пройдите проверку. "
@@ -153,6 +154,9 @@ def download_parallel(
                         if downloader.in_download_archive(
                             {"id": entry["id"], "extractor_key": "Youtube"}
                         ):
+                            assign_playlist_group(
+                                Path(folder), entry["id"], playlist.get("title", "")
+                            )
                             track("skipped", percent=100)
                             return "skipped"
                         track("downloading", percent=0, speed=0)
@@ -161,6 +165,7 @@ def download_parallel(
                         )
                         if not info:
                             raise ValueError("Видео недоступно")
+                        assign_playlist_group(Path(folder), entry["id"], playlist.get("title", ""))
                         archive.record(entry["id"])
                         check_cancel(cancel)
                         track("done", percent=100, duration=info.get("duration"))
